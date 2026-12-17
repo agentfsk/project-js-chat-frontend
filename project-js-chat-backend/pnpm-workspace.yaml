@@ -1,6 +1,6 @@
 allowBuilds:
-  '@firebase/util': false
+  '@firebase/util': set this to true or false
   '@parcel/watcher': true
   '@wick_studio/fastify-socket.io': true
-  protobufjs: false
+  protobufjs: set this to true or false
   unrs-resolver: true
