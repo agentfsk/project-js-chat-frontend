@@ -721,6 +721,11 @@ export default (app, defaultState = {}) => {
         acknowledge({ status: 'error', message: 'Собеседник не найден' });
         return;
       }
+      const caller = state.users.find((user) => user.id === socket.userId);
+      if (!caller) {
+        acknowledge({ status: 'error', message: 'Пользователь не найден' });
+        return;
+      }
       const calleeRoom = app.io.sockets.adapter.rooms.get(`user:${calleeId}`);
       if (!calleeRoom || calleeRoom.size === 0) {
         // Send FCM push notification for offline callee
@@ -740,7 +745,6 @@ export default (app, defaultState = {}) => {
         acknowledge({ status: 'ok', data: { outcome: 'busy' } });
         return;
       }
-      const caller = state.users.find((user) => user.id === socket.userId);
       const calleeSocketId = calleeRoom ? Array.from(calleeRoom)[0] : null;
       state.calls.push({
         callId,

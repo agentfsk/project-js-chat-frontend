@@ -20,7 +20,7 @@ import {
   emitCallReject,
   emitCallSignal,
 } from './socket'
-import { generateIdentityKeyPair, generateSignedPreKeyPair, generatePreKeyPair, generatePreKeyBundle, createKeyPackage, computeSharedSecret, parseKeyPackage, type IdentityKeyPair, type SignedPreKeyPair, type PreKeyPair } from './crypto/x3dh'
+import { generateIdentityKeyPair, generateX25519KeyPair, generateSignedPreKeyPair, generatePreKeyPair, generatePreKeyBundle, createKeyPackage, computeSharedSecret, parseKeyPackage, type IdentityKeyPair, type SignedPreKeyPair, type PreKeyPair } from './crypto/x3dh'
 import { DoubleRatchet } from './crypto/doubleRatchet'
 import { computeSafetyNumber } from './crypto/safetyNumber'
 import { SFrameEncryptor, SFrameDecryptor } from './crypto/sframe'
@@ -28,35 +28,78 @@ import { SFrameEncryptor, SFrameDecryptor } from './crypto/sframe'
 const RING_TIMEOUT_MS = 30_000
 const PRE_KEY_COUNT = 100
 
+function encodeStoredValue(value: unknown): unknown {
+  if (value instanceof Uint8Array) {
+    return { __b64: btoa(String.fromCharCode(...value)) }
+  }
+  if (Array.isArray(value)) return value.map(encodeStoredValue)
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.entries(value as Record<string, unknown>).map(([key, nested]) => [
+        key,
+        encodeStoredValue(nested),
+      ]),
+    )
+  }
+  return value
+}
+
+function decodeStoredValue(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(decodeStoredValue)
+  if (value && typeof value === 'object') {
+    const record = value as Record<string, unknown>
+    if (typeof record.__b64 === 'string') {
+      const binary = atob(record.__b64)
+      const bytes = new Uint8Array(binary.length)
+      for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i)
+      return bytes
+    }
+    const keys = Object.keys(record)
+    if (keys.length > 0 && keys.every((key) => /^\d+$/.test(key))) {
+      const sorted = [...keys].sort((a, b) => Number(a) - Number(b))
+      return Uint8Array.from(sorted, (key) => Number(record[key]))
+    }
+    return Object.fromEntries(
+      Object.entries(record).map(([key, nested]) => [key, decodeStoredValue(nested)]),
+    )
+  }
+  return value
+}
+
+function readStoredJson<T>(key: string): T | null {
+  const raw = localStorage.getItem(key)
+  if (!raw) return null
+  return decodeStoredValue(JSON.parse(raw)) as T
+}
+
+function writeStoredJson(key: string, value: unknown): void {
+  localStorage.setItem(key, JSON.stringify(encodeStoredValue(value)))
+}
+
 let identityKeyPair: IdentityKeyPair | null = null
 let signedPreKeyPair: SignedPreKeyPair | null = null
 let preKeys: PreKeyPair[] = []
 
 async function initializeIdentityKeys(): Promise<void> {
-  const storedIdentity = localStorage.getItem('messenger_identity_key_pair')
+  const storedIdentity = readStoredJson<IdentityKeyPair>('messenger_identity_key_pair')
   if (storedIdentity) {
-    identityKeyPair = JSON.parse(storedIdentity)
+    identityKeyPair = storedIdentity
   } else {
     identityKeyPair = generateIdentityKeyPair()
-    localStorage.setItem('messenger_identity_key_pair', JSON.stringify(identityKeyPair))
+    writeStoredJson('messenger_identity_key_pair', identityKeyPair)
   }
 
-  const storedSignedPreKey = localStorage.getItem('messenger_signed_pre_key')
+  const storedSignedPreKey = readStoredJson<SignedPreKeyPair>('messenger_signed_pre_key')
   if (storedSignedPreKey) {
-    signedPreKeyPair = JSON.parse(storedSignedPreKey)
+    signedPreKeyPair = storedSignedPreKey
   } else if (identityKeyPair) {
     signedPreKeyPair = generateSignedPreKeyPair(identityKeyPair.privateKey, Date.now())
-    localStorage.setItem('messenger_signed_pre_key', JSON.stringify(signedPreKeyPair))
+    writeStoredJson('messenger_signed_pre_key', signedPreKeyPair)
   } else {
     throw new Error('Identity key pair not available')
   }
 
-  const storedPreKeys = localStorage.getItem('messenger_pre_keys')
-  if (storedPreKeys) {
-    preKeys = JSON.parse(storedPreKeys)
-  } else {
-    preKeys = []
-  }
+  preKeys = readStoredJson<PreKeyPair[]>('messenger_pre_keys') ?? []
 
   if (preKeys.length < PRE_KEY_COUNT) {
     const newPreKeys: PreKeyPair[] = []
@@ -64,7 +107,7 @@ async function initializeIdentityKeys(): Promise<void> {
       newPreKeys.push(generatePreKeyPair(Date.now() + i))
     }
     preKeys = [...preKeys, ...newPreKeys]
-    localStorage.setItem('messenger_pre_keys', JSON.stringify(preKeys))
+    writeStoredJson('messenger_pre_keys', preKeys)
   }
 }
 
@@ -72,11 +115,11 @@ function getKeyPackage(): CallKeyPackage | null {
   if (!identityKeyPair || !signedPreKeyPair || preKeys.length === 0) {
     return null
   }
-  const ephemeralKeyPair = { privateKey: generateIdentityKeyPair().privateKey, publicKey: generateIdentityKeyPair().publicKey }
+  const ephemeralKeyPair = generateX25519KeyPair()
   const oneTimePreKey = preKeys.shift()!
   const preKeyBundle = generatePreKeyBundle(identityKeyPair, signedPreKeyPair, preKeys)
   const keyPackage = createKeyPackage(preKeyBundle, ephemeralKeyPair, oneTimePreKey)
-  localStorage.setItem('messenger_pre_keys', JSON.stringify(preKeys))
+  writeStoredJson('messenger_pre_keys', preKeys)
   return keyPackage
 }
 
@@ -220,6 +263,9 @@ function startRingTimeout(callId: string): void {
   }, RING_TIMEOUT_MS)
 }
 
+let startingCall = false
+let acceptingCall = false
+
 export async function startCall(params: {
   channelId: number
   mode: CallMode
@@ -227,103 +273,150 @@ export async function startCall(params: {
 }): Promise<void> {
   const state = useCallStore.getState()
   if (state.phase !== 'idle' && state.phase !== 'ended') return
+  if (startingCall) return
+  startingCall = true
   cancelClearTimeout()
 
-  await initializeIdentityKeys()
-
-  const localKeyPackage = getKeyPackage()
-  if (!localKeyPackage) {
-    endCall('E2EE keys not available')
-    return
-  }
-
-  const callId = crypto.randomUUID()
-  state.beginOutgoing({ callId, channelId: params.channelId, mode: params.mode, peer: params.peer, localKeyPackage })
-
-  const localEngine = createEngine(false)
   try {
-    await localEngine.startLocalMedia(params.mode)
-  } catch {
-    endCall('Не удалось получить доступ к микрофону или камере')
-    return
-  }
-  state.setStreams({ localStream: localEngine.getLocalStream(), remoteStream: null })
-
-  let offer: string
-  try {
-    offer = await localEngine.createOffer()
-  } catch {
-    endCall('Не удалось установить соединение')
-    return
-  }
-
-  try {
-    const result = await emitCallOffer({ callId, channelId: params.channelId, mode: params.mode, sdp: offer, keyPackage: localKeyPackage })
-    if (result.outcome === 'offline') {
-      endCall('Пользователь не в сети')
+    let localKeyPackage: CallKeyPackage | null = null
+    try {
+      await initializeIdentityKeys()
+      localKeyPackage = getKeyPackage()
+    } catch {
+      endCall('Не удалось подготовить ключи для звонка')
       return
     }
-    if (result.outcome === 'busy') {
-      endCall('Пользователь сейчас занят')
+    if (!localKeyPackage) {
+      endCall('E2EE keys not available')
       return
     }
-    startRingTimeout(callId)
-  } catch (err) {
-    endCall(err instanceof Error ? err.message : 'Не удалось вызвать абонента')
+
+    const callId = crypto.randomUUID()
+    state.beginOutgoing({ callId, channelId: params.channelId, mode: params.mode, peer: params.peer, localKeyPackage })
+
+    const localEngine = createEngine(false)
+    try {
+      await localEngine.startLocalMedia(params.mode)
+    } catch {
+      endCall('Не удалось получить доступ к микрофону или камере')
+      return
+    }
+    state.setStreams({ localStream: localEngine.getLocalStream(), remoteStream: null })
+
+    let offer: string
+    try {
+      offer = await localEngine.createOffer()
+    } catch {
+      endCall('Не удалось установить соединение')
+      return
+    }
+
+    try {
+      const result = await emitCallOffer({ callId, channelId: params.channelId, mode: params.mode, sdp: offer, keyPackage: localKeyPackage })
+      if (result.outcome === 'offline') {
+        endCall('Пользователь не в сети')
+        return
+      }
+      if (result.outcome === 'busy') {
+        endCall('Пользователь сейчас занят')
+        return
+      }
+      startRingTimeout(callId)
+    } catch (err) {
+      endCall(err instanceof Error ? err.message : 'Не удалось вызвать абонента')
+    }
+  } finally {
+    startingCall = false
   }
 }
 
 export async function accept(): Promise<void> {
   const state = useCallStore.getState()
   if (state.phase !== 'ringing' || state.direction !== 'incoming' || !state.peer) return
+  if (acceptingCall) return
+  acceptingCall = true
   cancelClearTimeout()
   cancelRingTimeout()
 
   const callId = state.callId
   const mode = state.mode
   const offerSdp = pendingOfferSdp
-  if (!callId || !offerSdp) return
-
-  await initializeIdentityKeys()
-
-  const localKeyPackage = getKeyPackage()
-  if (!localKeyPackage) {
-    endCall('E2EE keys not available')
+  if (!callId || !offerSdp) {
+    acceptingCall = false
     return
   }
 
-  const remoteKeyPackage = state.remoteKeyPackage
-  if (remoteKeyPackage) {
-    e2eeContext = createE2EEContext(callId, false, localKeyPackage, remoteKeyPackage)
-    useCallStore.getState().setSafetyNumber(e2eeContext.safetyNumber)
-  }
-
-  const localEngine = createEngine(true)
   try {
-    await localEngine.startLocalMedia(mode)
-  } catch {
-    endCall('Не удалось получить доступ к микрофону или камере')
-    return
-  }
-  state.setStreams({ localStream: localEngine.getLocalStream(), remoteStream: null })
+    try {
+      await initializeIdentityKeys()
+    } catch {
+      endCall('Не удалось подготовить ключи для звонка')
+      return
+    }
 
-  for (const data of pendingSignals) {
-    void localEngine.handleSignal(data).catch(() => {})
-  }
-  pendingSignals = []
+    const current = useCallStore.getState()
+    if (current.phase !== 'ringing' || current.callId !== callId) return
 
-  let answer: string
-  try {
-    answer = await localEngine.acceptIncoming(offerSdp)
-  } catch {
-    endCall('Не удалось установить соединение')
-    return
+    let localKeyPackage: CallKeyPackage | null = null
+    try {
+      localKeyPackage = getKeyPackage()
+    } catch {
+      endCall('Не удалось подготовить ключи для звонка')
+      return
+    }
+    if (!localKeyPackage) {
+      endCall('E2EE keys not available')
+      return
+    }
+
+    const remoteKeyPackage = state.remoteKeyPackage
+    if (remoteKeyPackage) {
+      try {
+        e2eeContext = createE2EEContext(callId, false, localKeyPackage, remoteKeyPackage)
+        useCallStore.getState().setSafetyNumber(e2eeContext.safetyNumber)
+      } catch {
+        e2eeContext = null
+      }
+    }
+
+    const queuedSignals = [...pendingSignals]
+    pendingSignals = []
+    const localEngine = createEngine(true)
+    try {
+      await localEngine.startLocalMedia(mode)
+    } catch {
+      endCall('Не удалось получить доступ к микрофону или камере')
+      return
+    }
+
+    const afterMedia = useCallStore.getState()
+    if (afterMedia.phase !== 'ringing' || afterMedia.callId !== callId) {
+      localEngine.teardown()
+      if (engine === localEngine) engine = null
+      return
+    }
+    state.setStreams({ localStream: localEngine.getLocalStream(), remoteStream: null })
+
+    for (const data of queuedSignals) {
+      void localEngine.handleSignal(data).catch(() => {})
+    }
+    pendingSignals = []
+
+    let answer: string
+    try {
+      answer = await localEngine.acceptIncoming(offerSdp)
+    } catch {
+      endCall('Не удалось установить соединение')
+      return
+    }
+    state.activate()
+    pendingOfferSdp = null
+    void emitCallAnswer(callId, answer, localKeyPackage).catch((err: unknown) => {
+      endCall(err instanceof Error ? err.message : 'Не удалось ответить на звонок')
+    })
+  } finally {
+    acceptingCall = false
   }
-  state.activate()
-  pendingOfferSdp = null
-  void emitCallAnswer(callId, answer, localKeyPackage).catch((err: unknown) => {
-    endCall(err instanceof Error ? err.message : 'Не удалось ответить на звонок')
-  })
 }
 
 export function decline(): void {
@@ -413,24 +506,33 @@ export function onCallIncoming(payload: CallIncomingPayload & { keyPackage?: Cal
   startRingTimeout(payload.callId)
 }
 
-export function onCallAnswered(payload: CallAnsweredPayload & { keyPackage?: CallKeyPackage }): void {
+export async function onCallAnswered(payload: CallAnsweredPayload & { keyPackage?: CallKeyPackage }): Promise<void> {
   const state = useCallStore.getState()
   if (state.phase !== 'calling' || state.callId !== payload.callId) return
   cancelRingTimeout()
   if (!engine) return
-  engine
-    .handleSignal({ type: 'answer', sdp: payload.sdp })
-    .catch(() => endCall('Не удалось установить соединение'))
-  
+  try {
+    await engine.handleSignal({ type: 'answer', sdp: payload.sdp })
+  } catch {
+    endCall('Не удалось установить соединение')
+    return
+  }
+  const latest = useCallStore.getState()
+  if (latest.phase !== 'calling' || latest.callId !== payload.callId) return
+
   if (payload.keyPackage && e2eeContext) {
-    const localKeyPackage = state.localKeyPackage
+    const localKeyPackage = latest.localKeyPackage
     if (localKeyPackage) {
-      e2eeContext = createE2EEContext(payload.callId, true, localKeyPackage, payload.keyPackage)
-      useCallStore.getState().setSafetyNumber(e2eeContext.safetyNumber)
+      try {
+        e2eeContext = createE2EEContext(payload.callId, true, localKeyPackage, payload.keyPackage)
+        useCallStore.getState().setSafetyNumber(e2eeContext.safetyNumber)
+      } catch {
+        e2eeContext = null
+      }
     }
   }
-  
-  state.activate()
+
+  latest.activate()
 }
 
 export function onCallSignal(payload: CallSignalPayload): void {
