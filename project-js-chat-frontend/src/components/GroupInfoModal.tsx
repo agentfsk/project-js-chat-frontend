@@ -21,6 +21,7 @@ import TypeYesDeleteDialog from './TypeYesDeleteDialog'
 import GroupMemberMenu from './GroupMemberMenu'
 import ProfileModal from './ProfileModal'
 import ScrollingText from './ScrollingText'
+import { VideoCallIcon, VoiceCallIcon } from './CallIcons'
 import { apiRequest } from '../api/client'
 
 const LONG_PRESS_MS = 500
@@ -179,20 +180,22 @@ function GroupInfoModal({ channelId, onClose }: GroupInfoModalProps) {
           {canStartCall && (
             <button
               type="button"
-              className="group-call-btn"
+              className="group-call-btn call-with-icon"
               onClick={() => startGroupCall('audio')}
               disabled={creatingCall !== null}
             >
+              <VoiceCallIcon size={18} />
               {creatingCall === 'audio' ? 'Создание...' : 'Голосовой чат'}
             </button>
           )}
           {canStartCall && (
             <button
               type="button"
-              className="group-call-btn"
+              className="group-call-btn call-with-icon"
               onClick={() => startGroupCall('video')}
               disabled={creatingCall !== null}
             >
+              <VideoCallIcon size={18} />
               {creatingCall === 'video' ? 'Создание...' : 'Видеочат'}
             </button>
           )}

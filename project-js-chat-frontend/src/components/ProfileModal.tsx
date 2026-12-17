@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import Modal from './Modal'
 import Avatar from './Avatar'
+import { VideoCallIcon, VoiceCallIcon } from './CallIcons'
 import { useUsersStore } from '../store/users'
 import { useChatStore } from '../store/chat'
 import { useCallStore } from '../store/calls'
@@ -76,10 +77,12 @@ function ProfileModal({ profile, onClose }: ProfileModalProps) {
         <button type="button" onClick={handleChat}>
           Написать
         </button>
-        <button type="button" onClick={() => void handleCall('audio')} disabled={inCall || calling}>
+        <button type="button" className="call-with-icon" onClick={() => void handleCall('audio')} disabled={inCall || calling}>
+          <VoiceCallIcon size={16} />
           Позвонить
         </button>
-        <button type="button" onClick={() => void handleCall('video')} disabled={inCall || calling}>
+        <button type="button" className="call-with-icon" onClick={() => void handleCall('video')} disabled={inCall || calling}>
+          <VideoCallIcon size={16} />
           Видеозвонок
         </button>
         {isContact ? (

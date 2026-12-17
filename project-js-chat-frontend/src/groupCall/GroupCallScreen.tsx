@@ -7,10 +7,13 @@ import type { GroupCallMode, GroupCallParticipant } from './types'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useAuthStore } from '../store/auth'
 import { useUsersStore } from '../store/users'
-import { emitGroupCallJoin, emitGroupCallKick, emitGroupCallLeave, emitGroupCallPeerUpdate, emitGroupCallSignal } from '../socket'
+import { useChatStore } from '../store/chat'
+import { useUnreadStore } from '../store/unread'
+import { connectSocket, emitGroupCallJoin, emitGroupCallKick, emitGroupCallLeave, emitGroupCallPeerUpdate, emitGroupCallSignal } from '../socket'
 import type { GroupCallKickedPayload, GroupCallSignalPayload } from '../types'
 import { loadGroupCallState, saveGroupCallState } from './persistence'
 import { apiRequest } from '../api/client'
+import { fetchData } from '../api/data'
 
 type CallInfo = {
   callId: string
@@ -30,7 +33,7 @@ export const GroupCallScreen: React.FC = () => {
 
   const engineRef = useRef<MeshGroupCallEngine | null>(null)
   const localStreamRef = useRef<MediaStream>(new MediaStream())
-  const [callInfo, setCallInfo] = useState<CallInfo | null>(null)
+  const joinedRef = useRef(false)
   const [viewMode, setViewMode] = useState<'grid' | 'speaker'>('grid')
   const [showParticipants, setShowParticipants] = useState(false)
   const [speakerId, setSpeakerId] = useState<string | null>(null)
@@ -49,6 +52,36 @@ export const GroupCallScreen: React.FC = () => {
 
   const activeSpeaker = participants.find(p => p.isSpeaking && !p.isMuted)
 
+  // Opening /group-call/:callId directly (or reloading it) mounts this screen
+  // without ChatPage, so the socket and the signed-in profile are not ready yet.
+  useEffect(() => {
+    connectSocket()
+    if (useUsersStore.getState().me) return
+    let cancelled = false
+    void fetchData()
+      .then((data) => {
+        if (cancelled) return
+        useChatStore.getState().setInitialData(data.channels, data.messages, data.currentChannelId)
+        useUnreadStore.getState().setReadState(data.readState)
+        useUsersStore.getState().setInitialData(
+          data.me,
+          data.contacts,
+          data.requests,
+          data.outgoingRequests,
+        )
+        useGroupCallStore.getState().setActiveCalls(data.groupCalls ?? [])
+      })
+      .catch((caught: unknown) => {
+        if (!cancelled) {
+          setError(caught instanceof Error ? caught.message : 'Не удалось загрузить данные')
+          setJoining(false)
+        }
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
   useEffect(() => {
     if (activeSpeaker && viewMode === 'speaker') {
       setSpeakerId(activeSpeaker.userId)
@@ -57,6 +90,7 @@ export const GroupCallScreen: React.FC = () => {
 
   const leaveCall = useCallback((navigateBack = true) => {
     const userId = me ? String(me.id) : ''
+    joinedRef.current = false
     if (callId && userId) {
       emitGroupCallLeave({ callId, userId }).catch(() => undefined)
     }
@@ -65,9 +99,9 @@ export const GroupCallScreen: React.FC = () => {
     reset()
     setJoining(false)
     if (navigateBack) {
-      navigate(callInfo ? `/channels/${callInfo.channelId}` : '/')
+      navigate('/')
     }
-  }, [callId, me, navigate, callInfo, reset])
+  }, [callId, me, navigate, reset])
 
   const applyLocalStream = useCallback(() => {
     setLocalStream(new MediaStream(localStreamRef.current.getTracks()))
@@ -93,7 +127,6 @@ export const GroupCallScreen: React.FC = () => {
       try {
         const info = await apiRequest<CallInfo>(`/api/v1/group-calls/${callId}`)
         if (disposed) return
-        setCallInfo(info)
 
         const persisted = loadGroupCallState(callId)
         saveGroupCallState({
@@ -108,6 +141,7 @@ export const GroupCallScreen: React.FC = () => {
 
         const joined = await emitGroupCallJoin({ callId, userId: String(me.id) })
         if (disposed) return
+        joinedRef.current = true
 
         const knownProfiles = useUsersStore.getState().profiles
         const localParticipant: GroupCallParticipant = {
@@ -218,6 +252,10 @@ export const GroupCallScreen: React.FC = () => {
         setJoining(false)
       } catch (err) {
         if (disposed) return
+        if (joinedRef.current) {
+          joinedRef.current = false
+          emitGroupCallLeave({ callId, userId: String(me.id) }).catch(() => undefined)
+        }
         setJoining(false)
         setError(err instanceof Error ? err.message : 'Не удалось присоединиться к звонку')
       }
@@ -227,8 +265,10 @@ export const GroupCallScreen: React.FC = () => {
 
     return () => {
       disposed = true
-      const userId = String(me.id)
-      emitGroupCallLeave({ callId, userId }).catch(() => undefined)
+      if (joinedRef.current) {
+        joinedRef.current = false
+        emitGroupCallLeave({ callId, userId: String(me.id) }).catch(() => undefined)
+      }
       void engineRef.current?.leave()
       engineRef.current = null
     }
@@ -398,7 +438,7 @@ export const GroupCallScreen: React.FC = () => {
       <div className="group-call-bottom-bar">
         <div className="group-call-controls">
           <button
-            className={`control-btn ${state?.participants.get(localUserId)?.isMuted ? 'active' : ''}`}
+            className={`control-btn ${state?.participants.get(localUserId)?.isMuted ? 'danger' : ''}`}
             onClick={toggleMic}
             aria-label="Микрофон"
           >
@@ -410,7 +450,7 @@ export const GroupCallScreen: React.FC = () => {
             </svg>
           </button>
           <button
-            className={`control-btn ${state?.participants.get(localUserId)?.isCameraOn ? '' : 'active'}`}
+            className={`control-btn ${state?.participants.get(localUserId)?.isCameraOn ? '' : 'danger'}`}
             onClick={toggleCam}
             aria-label="Камера"
           >

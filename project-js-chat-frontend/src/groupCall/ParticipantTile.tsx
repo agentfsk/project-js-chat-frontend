@@ -26,8 +26,8 @@ export const ParticipantTile: React.FC<ParticipantTileProps> = ({
   const videoRef = useRef<HTMLVideoElement>(null)
 
   useEffect(() => {
-    if (videoRef.current && stream) {
-      videoRef.current.srcObject = stream
+    if (videoRef.current) {
+      videoRef.current.srcObject = stream ?? null
     }
   }, [stream])
 
@@ -84,128 +84,4 @@ export const ParticipantTile: React.FC<ParticipantTileProps> = ({
       </div>
     </div>
   )
-}
-
-const styles = `
-.participant-tile {
-  position: relative;
-  background: #1a1d23;
-  border-radius: 12px;
-  overflow: hidden;
-  flex: 1;
-  min-width: 160px;
-  min-height: 120px;
-  border: 2px solid transparent;
-  transition: border-color 0.2s;
-}
-
-.participant-tile.local {
-  border-color: #00D4AA;
-}
-
-.participant-tile.speaker {
-  flex: 1;
-  min-width: 0;
-  min-height: 0;
-}
-
-.participant-video {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.participant-avatar {
-  width: 100%;
-  height: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: #2a2d35;
-  color: #fff;
-  font-size: 48px;
-  font-weight: bold;
-}
-
-.participant-avatar img {
-  width: 80px;
-  height: 80px;
-  border-radius: 50%;
-  object-fit: cover;
-}
-
-.participant-overlay {
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  padding: 8px;
-  background: linear-gradient(transparent, rgba(0, 0, 0, 0.8));
-  border-bottom-left-radius: 12px;
-  border-bottom-right-radius: 12px;
-}
-
-.participant-info {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 4px;
-}
-
-.participant-name {
-  color: #fff;
-  font-size: 14px;
-  font-weight: 600;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.participant-name.local {
-  color: #00D4AA;
-}
-
-.speaking-indicator {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #00D4AA;
-  animation: pulse 1s infinite;
-}
-
-@keyframes pulse {
-  0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: 0.5; transform: scale(1.2); }
-}
-
-.participant-controls {
-  display: flex;
-  gap: 8px;
-  font-size: 12px;
-}
-
-.control-icon {
-  opacity: 0.8;
-}
-
-.speaking-ring {
-  position: absolute;
-  inset: 0;
-  border: 3px solid #00D4AA;
-  border-radius: 12px;
-  pointer-events: none;
-  animation: ringPulse 1.5s infinite;
-}
-
-@keyframes ringPulse {
-  0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: 0.3; transform: scale(1.05); }
-}
-`
-
-// Inject styles
-if (typeof document !== 'undefined') {
-  const styleSheet = document.createElement('style')
-  styleSheet.textContent = styles
-  document.head.appendChild(styleSheet)
 }

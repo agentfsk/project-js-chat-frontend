@@ -963,7 +963,7 @@ export default (app, defaultState = {}) => {
       }
 
       const peers = Array.from(groupCall.peers.entries())
-        .filter(([peerId]) => peerId !== joinerId)
+        .filter(([peerId, peer]) => peerId !== joinerId && peer.socketId)
         .map(([peerId, peer]) => {
           const peerUser = state.users.find((u) => u.id === peerId);
           return {

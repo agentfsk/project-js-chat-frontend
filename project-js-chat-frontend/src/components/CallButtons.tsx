@@ -1,4 +1,5 @@
 import type { CallMode, UserProfile } from '../types'
+import { VideoCallIcon, VoiceCallIcon } from './CallIcons'
 
 type CallButtonsProps = {
   peer: UserProfile
@@ -17,7 +18,7 @@ function CallButtons({ peer, disabled, onCall }: CallButtonsProps) {
         disabled={disabled}
         onClick={() => onCall('audio')}
       >
-        📞
+        <VoiceCallIcon size={18} />
       </button>
       <button
         type="button"
@@ -27,7 +28,7 @@ function CallButtons({ peer, disabled, onCall }: CallButtonsProps) {
         disabled={disabled}
         onClick={() => onCall('video')}
       >
-        🎥
+        <VideoCallIcon size={18} />
       </button>
     </div>
   )

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useCallStore } from '../store/calls'
 import * as callManager from '../callManager'
 import Avatar from './Avatar'
+import { HangupIcon, MicIcon, ScreenShareIcon, VideoCallIcon } from './CallIcons'
 
 const canShareScreen =
   typeof navigator !== 'undefined' && Boolean(navigator.mediaDevices?.getDisplayMedia)
@@ -153,7 +154,7 @@ function ActiveCallOverlay() {
           title={micOn ? 'Выключить микрофон' : 'Включить микрофон'}
           onClick={() => void callManager.toggleMic()}
         >
-          {micOn ? '🎙️' : '🔇'}
+          <MicIcon size={22} />
         </button>
         <button
           type="button"
@@ -162,7 +163,7 @@ function ActiveCallOverlay() {
           title={camOn ? 'Выключить камеру' : 'Включить камеру'}
           onClick={() => void callManager.toggleCam()}
         >
-          {camOn ? '📹' : '🚫'}
+          <VideoCallIcon size={22} />
         </button>
         {canShareScreen && (
           <button
@@ -178,7 +179,7 @@ function ActiveCallOverlay() {
               }
             }}
           >
-            {screenOn ? '🖥️' : '🧑‍💻'}
+            <ScreenShareIcon size={22} />
           </button>
         )}
         <button
@@ -188,7 +189,7 @@ function ActiveCallOverlay() {
           title="Завершить звонок"
           onClick={() => callManager.hangup()}
         >
-          📵
+          <HangupIcon size={22} />
         </button>
       </div>
       {error && (
