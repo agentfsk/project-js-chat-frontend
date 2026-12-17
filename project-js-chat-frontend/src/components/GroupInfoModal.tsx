@@ -19,6 +19,8 @@ import InviteMembersModal from './InviteMembersModal'
 import ConfirmDialog from './ConfirmDialog'
 import TypeYesDeleteDialog from './TypeYesDeleteDialog'
 import GroupMemberMenu from './GroupMemberMenu'
+import ProfileModal from './ProfileModal'
+import ScrollingText from './ScrollingText'
 import { apiRequest } from '../api/client'
 
 const LONG_PRESS_MS = 500
@@ -35,6 +37,7 @@ function GroupInfoModal({ channelId, onClose }: GroupInfoModalProps) {
   const me = useUsersStore((state) => state.me)
   const setError = useChatStore((state) => state.setError)
   const [menu, setMenu] = useState<{ member: UserProfile; x: number; y: number } | null>(null)
+  const [profileTarget, setProfileTarget] = useState<UserProfile | null>(null)
   const [inviting, setInviting] = useState(false)
   const [editing, setEditing] = useState(false)
   const [kickTarget, setKickTarget] = useState<UserProfile | null>(null)
@@ -118,7 +121,7 @@ function GroupInfoModal({ channelId, onClose }: GroupInfoModalProps) {
     <Modal title="О группе" onClose={onClose} wide>
       <div className="profile-view">
         <Avatar username={channel.name} src={channel.avatarUrl} size={72} />
-        <span className="profile-name">{channel.name}</span>
+        <ScrollingText text={channel.name} className="profile-name" />
         {channel.description && <span className="profile-description">{channel.description}</span>}
       </div>
       <div className="member-list">
@@ -146,8 +149,14 @@ function GroupInfoModal({ channelId, onClose }: GroupInfoModalProps) {
                 onTouchEnd={clearLongPress}
                 onTouchCancel={clearLongPress}
               >
-                <Avatar username={member.username} src={member.avatarUrl} size={28} />
-                <span className="member-name">{member.username}</span>
+                <button
+                  type="button"
+                  className="member-row-main"
+                  onClick={() => setProfileTarget(member)}
+                >
+                  <Avatar username={member.username} src={member.avatarUrl} size={28} />
+                  <span className="member-name">{member.username}</span>
+                </button>
                 {roleLabel && <span className="member-role">{roleLabel}</span>}
                 {isMuted(memberId) && <span className="member-role muted">Заглушён</span>}
               </li>
@@ -262,6 +271,9 @@ function GroupInfoModal({ channelId, onClose }: GroupInfoModalProps) {
       )}
       {inviting && <InviteMembersModal channel={channel} onClose={() => setInviting(false)} />}
       {editing && <CreateGroupModal channel={channel} onClose={() => setEditing(false)} />}
+      {profileTarget && (
+        <ProfileModal profile={profileTarget} onClose={() => setProfileTarget(null)} />
+      )}
     </Modal>
   )
 }

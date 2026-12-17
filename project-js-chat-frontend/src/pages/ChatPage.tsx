@@ -24,6 +24,8 @@ import MessageForm from '../components/MessageForm'
 import ContactRequestBanner from '../components/ContactRequestBanner'
 import PinnedMessageBanner from '../components/PinnedMessageBanner'
 import EditProfileModal from '../components/EditProfileModal'
+import ProfileModal from '../components/ProfileModal'
+import ScrollingText from '../components/ScrollingText'
 import ThemeToggle from '../components/ThemeToggle'
 import Avatar from '../components/Avatar'
 import CallButtons from '../components/CallButtons'
@@ -32,7 +34,7 @@ import ActiveCallOverlay from '../components/ActiveCallOverlay'
 import NotificationToast from '../components/NotificationToast'
 import { useToastStore } from '../store/toasts'
 import { isDirectChannel, isGroupChannel } from '../utils/channelKind'
-import type { CallMode, Message } from '../types'
+import type { CallMode, Message, UserProfile } from '../types'
 import { GroupCallBanner } from '../components/GroupCallBanner'
 
 const MOBILE_QUERY = '(max-width: 700px)'
@@ -53,6 +55,7 @@ function ChatPage() {
   const messages = useChatStore(useShallow(selectActiveChannelMessages))
   const pinnedMessage = useChatStore(useShallow(selectPinnedMessage))
   const [editingProfile, setEditingProfile] = useState(false)
+  const [profileTarget, setProfileTarget] = useState<UserProfile | null>(null)
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [editingMessageId, setEditingMessageId] = useState<number | null>(null)
   const [replyingMessageId, setReplyingMessageId] = useState<number | null>(null)
@@ -223,12 +226,18 @@ function ChatPage() {
                 {activeIsGroup ? (
                   <>
                     <Avatar username={activeChannel.name} src={activeChannel.avatarUrl} size={22} />
-                    <span>{activeChannel.name}</span>
+                    <ScrollingText text={activeChannel.name} />
                   </>
                 ) : activeIsDirect && peerProfile ? (
                   <>
                     <Avatar username={peerProfile.username} src={peerProfile.avatarUrl} size={22} />
-                    <span>{peerProfile.username}</span>
+                    <button
+                      type="button"
+                      className="channel-peer-btn"
+                      onClick={() => setProfileTarget(peerProfile)}
+                    >
+                      {peerProfile.username}
+                    </button>
                   </>
                 ) : activeIsDirect ? (
                   activeChannel.name
@@ -270,6 +279,7 @@ function ChatPage() {
             onPinToggle={handlePinToggle}
             onReply={handleReply}
             onMessageReaction={handleMessageReaction}
+            onOpenProfile={setProfileTarget}
           />
           {activeChannel && (
             <MessageForm
@@ -284,6 +294,7 @@ function ChatPage() {
         </main>
       </div>
       {editingProfile && <EditProfileModal onClose={() => setEditingProfile(false)} />}
+      {profileTarget && <ProfileModal profile={profileTarget} onClose={() => setProfileTarget(null)} />}
       <NotificationToast
         onOpenChannel={(channelId) => {
           setActiveChannel(channelId)

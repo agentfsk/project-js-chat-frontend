@@ -512,10 +512,32 @@ textarea {
   padding: 12px 20px;
   font-size: 18px;
   border-bottom: 1px solid var(--border);
+  min-width: 0;
 
   .avatar {
     flex-shrink: 0;
   }
+
+  .scrolling-text {
+    flex: 1;
+  }
+}
+
+.channel-peer-btn {
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.channel-peer-btn:hover {
+  text-decoration: underline;
 }
 
 .app-error {
@@ -688,6 +710,15 @@ textarea {
   border-bottom-right-radius: 6px;
 }
 
+.message-avatar-btn {
+  display: inline-flex;
+  padding: 0;
+  border: none;
+  background: transparent;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
 .message-user {
   color: var(--accent);
   font-weight: 600;
@@ -696,6 +727,15 @@ textarea {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 13px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+}
+
+.message-user:hover {
+  text-decoration: underline;
 }
 
 .message-footer {
@@ -2000,6 +2040,25 @@ textarea {
   }
 }
 
+.member-row-main {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.member-row-main:hover .member-name {
+  text-decoration: underline;
+}
+
 .member-name {
   flex: 1;
   min-width: 0;
@@ -2096,3 +2155,37 @@ textarea {
   font-size: 14px;
 }
 
+
+/* Slow edge-to-edge marquee for long labels that would otherwise be clipped. */
+.scrolling-text {
+  display: block;
+  overflow: hidden;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.scrolling-text-inner {
+  display: inline-block;
+  max-width: none;
+  white-space: nowrap;
+}
+
+.scrolling-text.is-scrolling .scrolling-text-inner {
+  animation: scrolling-text-marquee var(--marquee-duration, 6s) ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+@keyframes scrolling-text-marquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(calc(-1 * var(--marquee-distance, 0px)));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scrolling-text.is-scrolling .scrolling-text-inner {
+    animation: none;
+  }
+}

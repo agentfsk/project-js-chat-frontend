@@ -52,6 +52,7 @@ type MessageListProps = {
   onPinToggle: (message: Message) => void
   onReply: (message: Message) => void
   onMessageReaction: (message: Message, emoji: string) => void
+  onOpenProfile: (profile: UserProfile) => void
 }
 
 const ATTACHMENT_MAX_EDGE = 260
@@ -137,7 +138,7 @@ function MessageReplyQuote({
 }
 
 const MessageList = forwardRef<MessageListHandle, MessageListProps>(function MessageList(
-  { messages, channel, me, editingId, onEdit, onDelete, onPinToggle, onReply, onMessageReaction },
+  { messages, channel, me, editingId, onEdit, onDelete, onPinToggle, onReply, onMessageReaction, onOpenProfile },
   ref,
 ) {
   const listRef = useRef<HTMLDivElement>(null)
@@ -147,6 +148,13 @@ const MessageList = forwardRef<MessageListHandle, MessageListProps>(function Mes
   const longPressStart = useRef<{ x: number; y: number; moved: boolean } | null>(null)
   const [menu, setMenu] = useState<{ message: Message; x: number; y: number } | null>(null)
   const profiles = useUsersStore((state) => state.profiles)
+
+  const profileFor = (message: Message): UserProfile =>
+    profiles[message.userId] ?? {
+      id: message.userId,
+      username: message.username,
+      avatarUrl: null,
+    }
 
   const scrollToMessage = (id: number) => {
     const target = listRef.current?.querySelector(`[data-message-id="${id}"]`)
@@ -304,17 +312,30 @@ const MessageList = forwardRef<MessageListHandle, MessageListProps>(function Mes
           >
             <div className="message-avatar-cell">
               {!isOwn && endsGroup && (
-                <Avatar
-                  username={message.username}
-                  src={profiles[message.userId]?.avatarUrl ?? null}
-                  size={28}
-                />
+                <button
+                  type="button"
+                  className="message-avatar-btn"
+                  aria-label={`Открыть профиль ${message.username}`}
+                  onClick={() => onOpenProfile(profileFor(message))}
+                >
+                  <Avatar
+                    username={message.username}
+                    src={profiles[message.userId]?.avatarUrl ?? null}
+                    size={28}
+                  />
+                </button>
               )}
             </div>
             <div className="message-bubble">
               {!isOwn && startsGroup && (
                 <div className="message-head">
-                  <span className="message-user">{message.username}</span>
+                  <button
+                    type="button"
+                    className="message-user"
+                    onClick={() => onOpenProfile(profileFor(message))}
+                  >
+                    {message.username}
+                  </button>
                 </div>
               )}
               <div className="message-content">

@@ -11,6 +11,8 @@ type CreateGroupModalProps = {
   onClose: () => void
 }
 
+const MAX_GROUP_NAME_LENGTH = 50
+
 // One dialog covers both creation (channel absent) and editing (channel
 // present). Editing never changes membership — that path goes through invite.
 function CreateGroupModal({ channel, onClose }: CreateGroupModalProps) {
@@ -60,6 +62,10 @@ function CreateGroupModal({ channel, onClose }: CreateGroupModalProps) {
       setError('Введите название группы')
       return
     }
+    if (trimmedName.length > MAX_GROUP_NAME_LENGTH) {
+      setError(`Название группы не должно превышать ${MAX_GROUP_NAME_LENGTH} символов`)
+      return
+    }
     setSaving(true)
     try {
       const payload = {
@@ -107,6 +113,7 @@ function CreateGroupModal({ channel, onClose }: CreateGroupModalProps) {
             value={name}
             onChange={(event) => setName(event.target.value)}
             placeholder="Название группы"
+            maxLength={MAX_GROUP_NAME_LENGTH}
           />
         </label>
         <label className="form-field">

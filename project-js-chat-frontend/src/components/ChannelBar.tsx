@@ -13,6 +13,7 @@ import RemoveChannelModal from './RemoveChannelModal'
 import UnreadBadge from './UnreadBadge'
 import CreateGroupModal from './CreateGroupModal'
 import GroupInfoModal from './GroupInfoModal'
+import ScrollingText from './ScrollingText'
 
 type Tab = 'private' | 'channels'
 type SearchMode = 'chats' | 'users'
@@ -149,7 +150,7 @@ function GroupRow({ channel, active, unread, onSelect, onInfo }: GroupRowProps) 
         <Avatar username={channel.name} src={channel.avatarUrl} />
       </button>
       <button type="button" className="channel-name" onClick={onSelect}>
-        <span className="dm-name">{channel.name}</span>
+        <ScrollingText text={channel.name} className="dm-name" />
         <UnreadBadge count={unread} />
       </button>
       <span className="channel-actions">

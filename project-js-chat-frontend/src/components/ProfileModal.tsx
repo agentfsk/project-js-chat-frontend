@@ -3,8 +3,10 @@ import Modal from './Modal'
 import Avatar from './Avatar'
 import { useUsersStore } from '../store/users'
 import { useChatStore } from '../store/chat'
+import { useCallStore } from '../store/calls'
+import * as callManager from '../callManager'
 import { createPrivateChannel, sendContactRequest } from '../api/users'
-import type { UserProfile } from '../types'
+import type { CallMode, UserProfile } from '../types'
 
 type ProfileModalProps = {
   profile: UserProfile
@@ -17,7 +19,10 @@ function ProfileModal({ profile, onClose }: ProfileModalProps) {
   )
   const setActiveChannel = useChatStore((state) => state.setActiveChannel)
   const addChannel = useChatStore((state) => state.addChannel)
+  const callPhase = useCallStore((state) => state.phase)
+  const inCall = callPhase === 'calling' || callPhase === 'ringing' || callPhase === 'active'
   const [status, setStatus] = useState<'idle' | 'busy' | 'pending'>('idle')
+  const [calling, setCalling] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   const handleChat = async () => {
@@ -29,6 +34,22 @@ function ProfileModal({ profile, onClose }: ProfileModalProps) {
       onClose()
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Не удалось открыть чат')
+    }
+  }
+
+  const handleCall = async (mode: CallMode) => {
+    setError(null)
+    setCalling(true)
+    try {
+      const { channel } = await createPrivateChannel(profile.id)
+      addChannel(channel)
+      setActiveChannel(channel.id)
+      onClose()
+      await callManager.startCall({ channelId: channel.id, mode, peer: profile })
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Не удалось позвонить')
+    } finally {
+      setCalling(false)
     }
   }
 
@@ -54,6 +75,12 @@ function ProfileModal({ profile, onClose }: ProfileModalProps) {
       <div className="profile-actions">
         <button type="button" onClick={handleChat}>
           Написать
+        </button>
+        <button type="button" onClick={() => void handleCall('audio')} disabled={inCall || calling}>
+          Позвонить
+        </button>
+        <button type="button" onClick={() => void handleCall('video')} disabled={inCall || calling}>
+          Видеозвонок
         </button>
         {isContact ? (
           <button type="button" disabled>

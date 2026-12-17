@@ -520,6 +520,10 @@ export default (app, defaultState = {}) => {
         rejectCommand(acknowledge, 'Введите название группы');
         return;
       }
+      if (trimmedName.length > 50) {
+        rejectCommand(acknowledge, 'Название группы не должно превышать 50 символов');
+        return;
+      }
 
       const memberSet = new Set(Array.from(memberIds ?? [], (id) => Number(id)));
       memberSet.delete(socket.userId);
@@ -565,6 +569,10 @@ export default (app, defaultState = {}) => {
         const trimmedName = String(name ?? '').trim();
         if (!trimmedName) {
           rejectCommand(acknowledge, 'Введите название группы');
+          return;
+        }
+        if (trimmedName.length > 50) {
+          rejectCommand(acknowledge, 'Название группы не должно превышать 50 символов');
           return;
         }
         channel.name = trimmedName;
