@@ -9,7 +9,7 @@ export type AuthResponse = {
 export function login(identifier: string, password: string): Promise<AuthResponse> {
   return apiRequest<AuthResponse>('/api/v1/login', {
     method: 'POST',
-    body: JSON.stringify({ identifier, password }),
+    body: JSON.stringify({ username: identifier, password }),
   })
 }
 
@@ -19,7 +19,7 @@ export function signup(
 ): Promise<AuthResponse> {
   return apiRequest<AuthResponse>('/api/v1/signup', {
     method: 'POST',
-    body: JSON.stringify({ identifier, password }),
+    body: JSON.stringify({ username: identifier, password }),
   })
 }
 
